@@ -14,3 +14,6 @@ jobs:
     permissions:
       contents: write # the called release job creates the tag and release
     uses: $/.github/workflows/release-continuous.yml
+    secrets:
+      app-client-id: ${{ secrets.BOT_APP_CLIENT_ID }}
+      app-private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}

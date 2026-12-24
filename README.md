@@ -5,7 +5,15 @@ Reusable GitHub Actions and workflows for versioning and releasing repositories
 
 A JavaScript action, `ci/release-action`, with three modes: `verify`, `prepare` and `release`.
 
-Two reusable workflows that call it. Pick one type for your repo and copy one caller file.
+A composite action, `ci/rust-check`, that runs clippy and the tests for a Rust workspace. A caller runs it from a job matrix over the OS, so every Rust repo lints and tests the same way. Pin it by commit SHA like the workflows below.
+
+```yaml
+- uses: AmplifiedEngineer/workflows/ci/rust-check@<sha> # vX.Y.Z
+  with:
+    save-cache: ${{ github.ref == 'refs/heads/main' }}
+```
+
+Two reusable workflows that call the release action. Pick one type for your repo and copy one caller file.
 
 - `release-continuous.yml`: every merged pull request is released. The pull request title sets the version bump.
 - `release-manual.yml`: a maintainer dispatches `prepare`, which opens or updates a release pull request. Merging that pull request releases.

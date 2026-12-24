@@ -1,0 +1,49 @@
+name: Changed files
+description: Say whether a pull request changes anything outside a list of ignored paths, such as docs. Other events always report true. A caller gates its build and test jobs on the output, so a docs-only pull request skips them and the required checks still pass.
+
+inputs:
+  ignore:
+    description: Path patterns that do not need a build, one per line. A `*` matches any characters, including `/`.
+    default: |
+      *.md
+      docs/*
+      LICENSE
+      .github/ISSUE_TEMPLATE/*
+  token:
+    description: Token used to list the pull request files.
+    default: ${{ github.token }}
+
+outputs:
+  run:
+    description: true when the build and tests should run.
+    value: ${{ steps.diff.outputs.run }}
+
+runs:
+  using: composite
+  steps:
+    - name: List the changed files
+      id: diff
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        EVENT: ${{ github.event_name }}
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+        IGNORE: ${{ inputs.ignore }}
+      run: |
+        if [ "$EVENT" != "pull_request" ]; then
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, .previous_filename // empty' > files.txt
+        result=$(python3 - <<'PY'
+        import fnmatch, os
+        patterns = [p for p in os.environ["IGNORE"].splitlines() if p.strip()]
+        files = [f.strip() for f in open("files.txt") if f.strip()]
+        needs = [f for f in files if not any(fnmatch.fnmatchcase(f, p) for p in patterns)]
+        print("true" if needs or not files else "false")
+        PY
+        )
+        rm -f files.txt
+        echo "run=$result" >> "$GITHUB_OUTPUT"
+        echo "Build needed: $result"

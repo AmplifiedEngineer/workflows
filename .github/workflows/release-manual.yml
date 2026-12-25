@@ -117,6 +117,25 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check the App secrets
+        id: bot
+        env:
+          APP_CLIENT_ID: ${{ secrets.app-client-id }}
+          APP_PRIVATE_KEY: ${{ secrets.app-private-key }}
+        run: |
+          if [ -n "$APP_CLIENT_ID" ] && [ -n "$APP_PRIVATE_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create the App token
+        id: app
+        if: steps.bot.outputs.configured == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.app-client-id }}
+          private-key: ${{ secrets.app-private-key }}
+          permission-contents: write
+
       - name: Release
         id: release
         uses: $/ci/release-action
@@ -124,3 +143,4 @@ jobs:
           mode: release
           files: ${{ inputs.files }}
           paths: ${{ inputs.paths }}
+          token: ${{ steps.app.outputs.token || github.token }}

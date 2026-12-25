@@ -63,6 +63,16 @@ jobs:
     uses: AmplifiedEngineer/workflows/.github/workflows/release-continuous.yml@<sha> # vX.Y.Z
 ```
 
+A tag ruleset that blocks tag creation also blocks the default workflow token. Add the GitHub App as a bypass actor on that ruleset, and pass its secrets so the release job creates the tag with an App token:
+
+```yaml
+    secrets:
+      app-client-id: ${{ secrets.BOT_APP_CLIENT_ID }}
+      app-private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+```
+
+Without the secrets the job falls back to the workflow token.
+
 This is for a repo with no manifest. Releases are tags only, and the latest tag holds the version. The first release is `v0.0.1` or `v0.1.0`, depending on the title.
 
 For a repo with manifests, add `files`. It lists JSON files with a top-level `version`, one path per line.

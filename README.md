@@ -48,6 +48,35 @@ jobs:
 
 Do not check out the repo in this workflow. It holds a write token, and the run it follows can come from a pull request.
 
+A reusable workflow, `zizmor.yml`, that scans the GitHub Actions files of a repo with zizmor at the `auditor` level. Any finding fails the job. Fix the cause of a finding. When there is no safe fix, ignore it on its own line with `# zizmor: ignore[<rule>] <reason>`. Copy this caller to `.github/workflows/zizmor.yml` and add `zizmor / scan` to the required checks:
+
+```yaml
+name: zizmor
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  # New rules and new advisories can flag a file that did not change.
+  schedule:
+    - cron: "29 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: caller-zizmor-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  zizmor:
+    name: zizmor
+    permissions:
+      contents: read
+    uses: AmplifiedEngineer/workflows/.github/workflows/zizmor.yml@<sha> # vX.Y.Z
+```
+
 Two reusable workflows that call the release action. Pick one type for your repo and copy one caller file.
 
 - `release-continuous.yml`: every merged pull request is released. The pull request title sets the version bump.

@@ -57,7 +57,7 @@ sequenceDiagram
   participant P as GitHub release
   participant T as Homebrew tap and Nix
   CI->>CI: release-gate is green on commit X
-  CI->>R: start, or a person starts it
+  CI->>R: ci/await-check sees it, or a person starts the release
   R->>G: create tag vX.Y.Z on commit X
   alt release-gate is missing, running or red
     G-->>R: refused (422), nothing is published
@@ -77,7 +77,7 @@ A run that stops before publish leaves a draft. Rerun the failed jobs and it con
 ```mermaid
 flowchart LR
   subgraph W["AmplifiedEngineer/workflows (versioned)"]
-    A["Actions: changes, rust-check, gate, rerun, main-status"]
+    A["Actions: changes, rust-check, gate, await-check, rerun, main-status"]
     Z[zizmor workflow]
     J["Rulesets: main.json, release.json"]
     D[Weekly drift check]
@@ -98,7 +98,7 @@ flowchart LR
 | A check passes without running (playbook macOS) | `release-gate` fails on skipped work |
 | A renamed job breaks a ruleset | Two fixed gate names |
 | Main stays red and nobody notices | Issue on red, closed on green |
-| A ruleset is emptied or changed by hand | Weekly drift check (not built yet) |
+| A ruleset is emptied or changed by hand | Weekly drift check |
 | Code breaks with no commit (toolchain, runner image) | Nightly full CI on main |
 | The rerun workflow gets no runner | Nightly run repeats the CI |
 | A flaky test | Stays red, fixed or removed. Never rerun |
@@ -113,6 +113,6 @@ The retry workflow runs after each CI run. It reruns runner failures first, and 
 
 ## Limits
 
-- An admin can still delete the ruleset. The drift check will report it afterwards.
+- An admin can still delete the ruleset. The drift check reports it within a week. It cannot see bypass actors, which only an admin can read.
 - The gates trust the workflow file on main. Anyone who can merge can change it.
 - GitHub itself is a single point of failure. When it is down, nothing merges or ships.

@@ -9,8 +9,23 @@ on:
 permissions: {}
 
 jobs:
+  # GitHub refuses the tag until release-gate passed on the commit.
+  await-gate:
+    name: await release-gate
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions: {}
+    concurrency:
+      group: await-gate-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: $/ci/await-check
+
   release:
     name: release
+    needs: await-gate
+    if: ${{ !failure() && !cancelled() }}
     permissions:
       contents: write # the called release job creates the tag and release
     uses: $/.github/workflows/release-continuous.yml

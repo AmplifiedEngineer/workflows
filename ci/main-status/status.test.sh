@@ -11,7 +11,10 @@ case "$1 $2" in
   "api repos/o/r/actions/runs/1") printf '%s' "$RUN" ;;
   "api repos/o/r/git/ref/heads/main") printf '%s\n' "$HEAD" ;;
   "api repos/o/r") echo "${HAS_ISSUES:-true}" ;;
-  "issue list") printf '%s' "$ISSUES" ;;
+  "issue list")
+    # gh finds no issue for the name "app/github-actions", although it prints that name.
+    [[ "$*" == *"--author github-actions[bot] "* ]] || { echo "wrong author: $*" >&2; exit 9; }
+    printf '%s' "$ISSUES" ;;
   "run view") echo "- [test](url): failure" ;;
   "issue create" | "issue edit" | "issue close") echo "$2 $3" >> "$LOG" ;;
   *) echo "unexpected gh $*" >&2; exit 9 ;;

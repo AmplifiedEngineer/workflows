@@ -45,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           report="$(bash rulesets/drift.sh "$OWNER")"
-          issue="$(gh issue list --state open --author "app/github-actions" --limit 200 --json number,title |
+          issue="$(gh issue list --state open --author "github-actions[bot]" --limit 200 --json number,title |
             jq -r --arg title "$TITLE" '[.[] | select(.title == $title) | .number][0] // empty')"
           if [ -z "$report" ]; then
             echo "Every repo matches."

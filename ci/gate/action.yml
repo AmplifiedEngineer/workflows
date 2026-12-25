@@ -1,0 +1,21 @@
+name: Gate
+description: One check that stands for a list of jobs. It fails unless every job in needs succeeded, so a ruleset can require one fixed name. The caller job needs `if` with always(), or a failed job would skip the gate and a skipped check counts as passed.
+
+inputs:
+  needs:
+    description: Pass toJSON(needs) from the caller job.
+    required: true
+  allow-skipped:
+    description: Accept a skipped job. Leave it false for a release gate.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Require the listed jobs to succeed
+      shell: bash
+      env:
+        NEEDS: ${{ inputs.needs }}
+        ALLOW_SKIPPED: ${{ inputs.allow-skipped }}
+        GATE: ${{ github.action_path }}/gate.sh
+      run: bash "$GATE"

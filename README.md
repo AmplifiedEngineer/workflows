@@ -20,7 +20,7 @@ Rulesets in `rulesets/`, the same for every repo:
 - `main.json` protects the default branch and requires `pr-gate`.
 - `release.json` protects `v*` tags and requires `release-gate`. GitHub refuses the tag until that check passed on the commit. Nobody can bypass it.
 
-Apply one with `rulesets/apply.sh <owner/repo> rulesets/<file>.json`. The script creates the ruleset or updates it by name. It keeps the repo's own bypass actors, unless the file sets `bypass_actors`. A rule only one repo needs goes in a second ruleset in that repo. Organization rulesets need a paid plan, so each repo gets its own copy. `rulesets/drift.sh <owner>` compares every public repo with these files, except the ones in its `EXEMPT_REPOS` list. The `ruleset-drift` workflow runs it each week and keeps one open issue while something differs.
+Apply one with `rulesets/apply.sh <owner/repo> rulesets/<file>.json`. The script creates the ruleset or updates it by name. It keeps the repo's own bypass actors, unless the file sets `bypass_actors`. A rule only one repo needs goes in a second ruleset in that repo. Organization rulesets need a paid plan, so each repo gets its own copy. `rulesets/drift.sh <owner>` compares every public repo with these files. The `ruleset-drift` workflow runs it each week and keeps one open issue while something differs.
 
 A composite action, `ci/gate`, that fails unless every job it needs succeeded. Add two gate jobs at the end of `ci.yml`:
 

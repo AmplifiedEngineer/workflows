@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
 # Compare the live rulesets of every public repo of an organization with the files in this folder.
 # Prints one line per difference and nothing when all is well. A repo may have more rules and more
-# required checks than the files. Repos in EXEMPT_REPOS are skipped. Bypass actors are not compared:
-# only a repo admin can read them.
+# required checks than the files. Bypass actors are not compared: only a repo admin can read them.
 set -euo pipefail
-
-# These repos do not follow the CI standard. The list is separated by spaces.
-EXEMPT_REPOS=".github"
 
 if [ "$#" -ne 1 ]; then
   echo "usage: drift.sh <owner>" >&2
@@ -20,7 +16,6 @@ repos="$(gh api --paginate "orgs/$owner/repos?type=public&per_page=100" \
 [ -n "$repos" ] || { echo "no public repos found for $owner" >&2; exit 1; }
 
 while read -r repo; do
-  [[ " $EXEMPT_REPOS " != *" $repo "* ]] || continue
   live="$(gh api --paginate "repos/$owner/$repo/rulesets?per_page=100" --jq '.[] | [.id, .name] | @tsv')"
   for file in main release; do
     wanted="$dir/$file.json"

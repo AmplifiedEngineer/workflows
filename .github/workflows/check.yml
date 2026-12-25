@@ -46,6 +46,9 @@ jobs:
       - name: Run tests
         run: node --test "ci/**/*.test.mjs"
 
+      - name: Test the rerun rules
+        run: bash ci/rerun/should-rerun.test.sh
+
       - name: Run actionlint
         env:
           ACTIONLINT_VERSION: 1.7.12

@@ -93,7 +93,7 @@ flowchart LR
 
 | Failure | Defence |
 |---|---|
-| No macOS runner | Not required on a PR, `ci/rerun` |
+| No macOS runner | Not required on a PR, not started in the merge queue, `ci/rerun` |
 | Release with a red commit | Tag ruleset with no bypass |
 | A check passes without running (playbook macOS) | `release-gate` fails on skipped work |
 | A renamed job breaks a ruleset | Two fixed gate names |

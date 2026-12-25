@@ -13,7 +13,12 @@ A composite action, `ci/rust-check`, that runs clippy and the tests for a Rust w
     save-cache: ${{ github.ref == 'refs/heads/main' }}
 ```
 
-Branch rulesets in `rulesets/`. `rust.json` holds the rules for every Rust repo, including the required check names that `ci/rust-check` jobs produce. Apply it with `rulesets/apply.sh <owner/repo> rulesets/rust.json`. The script creates the ruleset or updates it by name, and keeps the repo's own bypass actors. To add a required check, change the JSON and run the script again for each repo. A rule only one repo needs goes in a second ruleset in that repo. Organization rulesets need a paid plan, so each repo gets its own copy.
+Rulesets for Rust repos in `rulesets/`:
+
+- `rust.json` protects the default branch. It requires only the cheap checks: `fmt`, `deny` and `docs`. A failed `test` job still shows red on the pull request, but it does not block the merge.
+- `rust-release.json` protects `v*` tags. GitHub refuses the tag until every CI check passed on that commit, the test matrix included. Nobody can bypass it. A repo needs a CI workflow that runs these jobs on every push to the default branch.
+
+Apply one with `rulesets/apply.sh <owner/repo> rulesets/<file>.json`. The script creates the ruleset or updates it by name. It keeps the repo's own bypass actors, unless the file sets `bypass_actors`. To add a required check, change the JSON and run the script again for each repo. A rule only one repo needs goes in a second ruleset in that repo. Organization rulesets need a paid plan, so each repo gets its own copy.
 
 A composite action, `ci/changes`, that says whether a pull request changes anything outside docs. A caller runs it in a `changes` job and gates its build and test jobs on `needs.changes.outputs.run == 'true'`. A skipped job still satisfies a required check, so a docs-only pull request skips the build and merges. A path filter on the workflow itself leaves the required check pending, so do not use one for a required check. Other events always report true.
 

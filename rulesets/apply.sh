@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Create or update a repo ruleset from a JSON file in this folder. Safe to run again.
-# On update it keeps the repo's own bypass actors. Needs a token with repo admin.
+# On update it keeps the repo's own bypass actors, unless the file sets bypass_actors.
+# Needs a token with repo admin.
 set -euo pipefail
 
 if [ "$#" -ne 2 ]; then
@@ -23,6 +24,6 @@ gh api "repos/$repo/rulesets/$id" | python3 -c '
 import json, sys
 current = json.load(sys.stdin)
 wanted = json.load(open(sys.argv[1]))
-wanted["bypass_actors"] = current.get("bypass_actors", [])
+wanted.setdefault("bypass_actors", current.get("bypass_actors", []))
 json.dump(wanted, sys.stdout)' "$file" > "$body"
 gh api -X PUT "repos/$repo/rulesets/$id" --input "$body" --jq '"updated ruleset \(.id)"'

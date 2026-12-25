@@ -1,0 +1,59 @@
+name: Rerun after a runner failure
+description: Rerun the failed jobs of a workflow run when no runner picked up a job, a setup step broke or a job timed out. A run where a build, lint or test step failed is left alone and stays red. Call it from a workflow_run workflow in a job that may write to Actions.
+
+inputs:
+  run-id:
+    description: The finished run to look at.
+    default: ${{ github.event.workflow_run.id }}
+  max-attempts:
+    description: Attempts allowed in total, the first run included.
+    default: "3"
+  token:
+    description: Token with write access to Actions.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Rerun the failed jobs after a runner failure
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        RUN_ID: ${{ inputs.run-id }}
+        MAX_ATTEMPTS: ${{ inputs.max-attempts }}
+        RULES: ${{ github.action_path }}/should-rerun.sh
+      run: |
+        set -euo pipefail
+        run_file="$RUNNER_TEMP/run-$RUN_ID.json"
+        jobs_file="$RUNNER_TEMP/jobs-$RUN_ID.json"
+        gh api "repos/$GH_REPO/actions/runs/$RUN_ID" > "$run_file"
+        conclusion="$(jq -r .conclusion "$run_file")"
+        attempt="$(jq -r .run_attempt "$run_file")"
+
+        if [ "$(jq -r .head_repository.full_name "$run_file")" != "$GH_REPO" ]; then
+          echo "The run comes from a fork. Leaving it as it is."
+          exit 0
+        fi
+        if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+          echo "Attempt $attempt was the last one. Leaving the run as it is."
+          exit 0
+        fi
+        # A newer push cancels the older run, and that run is not worth repeating.
+        if [ "$conclusion" = cancelled ]; then
+          branch="$(jq -r .head_branch "$run_file")"
+          head="$(gh api "repos/$GH_REPO/git/ref/heads/$branch" --jq .object.sha 2>/dev/null || true)"
+          if [ "$head" != "$(jq -r .head_sha "$run_file")" ]; then
+            echo "A newer commit replaced this run. Leaving it as it is."
+            exit 0
+          fi
+        fi
+
+        gh run view "$RUN_ID" --json jobs > "$jobs_file"
+        decision=0
+        bash "$RULES" --json-file "$jobs_file" --run-conclusion "$conclusion" || decision=$?
+        case "$decision" in
+          0) gh run rerun "$RUN_ID" --failed ;;
+          1) echo "Leaving the run as it is." ;;
+          *) exit "$decision" ;;
+        esac

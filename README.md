@@ -22,6 +22,32 @@ Apply one with `rulesets/apply.sh <owner/repo> rulesets/<file>.json`. The script
 
 A composite action, `ci/changes`, that says whether a pull request changes anything outside docs. A caller runs it in a `changes` job and gates its build and test jobs on `needs.changes.outputs.run == 'true'`. A skipped job still satisfies a required check, so a docs-only pull request skips the build and merges. A path filter on the workflow itself leaves the required check pending, so do not use one for a required check. Other events always report true.
 
+A composite action, `ci/rerun`, that reruns the failed jobs of a run when no runner picked up a job, a setup step broke or a job timed out. It allows three attempts in total. A run where a build, lint or test step failed is never repeated and stays red. Copy this caller to `.github/workflows/ci-retry.yml` and list your CI workflows:
+
+```yaml
+name: ci-retry
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  rerun:
+    name: rerun runner failures
+    if: github.event.workflow_run.conclusion != 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: AmplifiedEngineer/workflows/ci/rerun@<sha> # vX.Y.Z
+```
+
+Do not check out the repo in this workflow. It holds a write token, and the run it follows can come from a pull request.
+
 Two reusable workflows that call the release action. Pick one type for your repo and copy one caller file.
 
 - `release-continuous.yml`: every merged pull request is released. The pull request title sets the version bump.

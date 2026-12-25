@@ -10,6 +10,7 @@ cat > "$TMP/gh" <<'STUB'
 case "$1 $2" in
   "api repos/o/r/actions/runs/1") printf '%s' "$RUN" ;;
   "api repos/o/r/git/ref/heads/main") printf '%s\n' "$HEAD" ;;
+  "api repos/o/r") echo "${HAS_ISSUES:-true}" ;;
   "issue list") printf '%s' "$ISSUES" ;;
   "run view") echo "- [test](url): failure" ;;
   "issue create" | "issue edit" | "issue close") echo "$2 $3" >> "$LOG" ;;
@@ -47,6 +48,7 @@ expect "a rerun is not reported" "" true abc '[]' "$(run_json push main failure)
 expect "pull request is ignored" "" false abc '[]' "$(run_json pull_request main failure)"
 expect "other branch is ignored" "" false abc '[]' "$(run_json push topic failure)"
 expect "fork is ignored" "" false abc '[]' "$(run_json push main failure x/r)"
+HAS_ISSUES=false expect "a repo without issues is skipped" "" false abc '[]' "$(run_json push main failure)"
 expect "older commit is ignored" "" false def '[]' "$(run_json push main cancelled)"
 
 echo "status.test.sh: $pass checks passed"

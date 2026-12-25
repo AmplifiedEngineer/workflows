@@ -21,6 +21,11 @@ if [ "$(gh api "repos/$GH_REPO/git/ref/heads/$DEFAULT_BRANCH" --jq .object.sha)"
   exit 0
 fi
 
+if [ "$(gh api "repos/$GH_REPO" --jq .has_issues)" != true ]; then
+  echo "::notice::Issues are off in $GH_REPO, so nothing reports that $DEFAULT_BRANCH is red."
+  exit 0
+fi
+
 name="$(field .name)"
 url="$(field .html_url)"
 title="$DEFAULT_BRANCH is red: $name"

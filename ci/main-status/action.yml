@@ -1,0 +1,27 @@
+name: Main status
+description: Keep one open issue while a workflow is red on the default branch, and close it when the workflow is green again. Call it from a workflow_run workflow in a job that may write issues.
+
+inputs:
+  run-id:
+    description: The finished run to report.
+    default: ${{ github.event.workflow_run.id }}
+  reran:
+    description: Pass the reran output of ci/rerun. A run that starts again is not reported yet.
+    default: "false"
+  token:
+    description: Token with write access to issues.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Open, update or close the issue
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        RUN_ID: ${{ inputs.run-id }}
+        RERAN: ${{ inputs.reran }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        STATUS: ${{ github.action_path }}/status.sh
+      run: bash "$STATUS"

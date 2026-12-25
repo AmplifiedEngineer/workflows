@@ -12,10 +12,16 @@ inputs:
     description: Token with write access to Actions.
     default: ${{ github.token }}
 
+outputs:
+  reran:
+    description: true when the failed jobs were started again.
+    value: ${{ steps.rerun.outputs.reran }}
+
 runs:
   using: composite
   steps:
     - name: Rerun the failed jobs after a runner failure
+      id: rerun
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
@@ -29,6 +35,10 @@ runs:
         jobs_file="$RUNNER_TEMP/jobs-$RUN_ID.json"
         gh api "repos/$GH_REPO/actions/runs/$RUN_ID" > "$run_file"
         conclusion="$(jq -r .conclusion "$run_file")"
+        if [ "$conclusion" = success ]; then
+          echo "The run passed."
+          exit 0
+        fi
         attempt="$(jq -r .run_attempt "$run_file")"
 
         if [ "$(jq -r .head_repository.full_name "$run_file")" != "$GH_REPO" ]; then
@@ -53,7 +63,10 @@ runs:
         decision=0
         bash "$RULES" --json-file "$jobs_file" --run-conclusion "$conclusion" || decision=$?
         case "$decision" in
-          0) gh run rerun "$RUN_ID" --failed ;;
+          0)
+            gh run rerun "$RUN_ID" --failed
+            echo "reran=true" >> "$GITHUB_OUTPUT"
+            ;;
           1) echo "Leaving the run as it is." ;;
           *) exit "$decision" ;;
         esac

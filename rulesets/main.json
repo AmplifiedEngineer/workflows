@@ -46,15 +46,7 @@
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           {
-            "context": "fmt",
-            "integration_id": 15368
-          },
-          {
-            "context": "deny",
-            "integration_id": 15368
-          },
-          {
-            "context": "docs",
+            "context": "pr-gate",
             "integration_id": 15368
           }
         ]

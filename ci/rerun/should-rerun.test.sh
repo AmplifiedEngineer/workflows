@@ -111,6 +111,23 @@ expect "cancelled run, fail-fast stopped the started job" "$EXIT_RERUN" "rerun: 
 run --json-file "$f" --run-conclusion
 expect "run conclusion without value" "$EXIT_USAGE" "--run-conclusion needs a value"
 
+f="$(fixture gate '{"jobs":[
+  {"name":"test (macos-latest)","conclusion":"cancelled","steps":[]},
+  {"name":"release-gate","conclusion":"failure","steps":[{"name":"Run AmplifiedEngineer/workflows/ci/gate@abc","conclusion":"failure"}]}]}')"
+run --json-file "$f" --run-conclusion failure
+expect "gate failed because a job got no runner" "$EXIT_RERUN" "ignore release-gate"
+
+f="$(fixture gate_code '{"jobs":[
+  {"name":"test","conclusion":"failure","steps":[{"name":"Run tests","conclusion":"failure"}]},
+  {"name":"release-gate","conclusion":"failure","steps":[{"name":"Run AmplifiedEngineer/workflows/ci/gate@abc","conclusion":"failure"}]}]}')"
+run --json-file "$f" --run-conclusion failure
+expect "gate failed because of a test" "$EXIT_SKIP" "skip test"
+
+f="$(fixture gate_only '{"jobs":[
+  {"name":"release-gate","conclusion":"failure","steps":[{"name":"Run AmplifiedEngineer/workflows/ci/gate@abc","conclusion":"failure"}]}]}')"
+run --json-file "$f" --run-conclusion failure
+expect "only the gate failed" "$EXIT_SKIP" "only a reporting job failed"
+
 f="$(fixture green '{"jobs":[{"name":"ok","conclusion":"success","steps":[]}]}')"
 run --json-file "$f"
 expect "no failed job" "$EXIT_SKIP" "no failed job"

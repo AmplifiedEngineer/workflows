@@ -13,63 +13,86 @@ A composite action, `ci/rust-check`, that runs clippy and the tests for a Rust w
     save-cache: ${{ github.ref == 'refs/heads/main' }}
 ```
 
-Rulesets for Rust repos in `rulesets/`:
+The CI standard for every repo is in [docs/ci-standard.md](docs/ci-standard.md), with charts of each flow.
 
-- `rust.json` protects the default branch. It requires only the cheap checks: `fmt`, `deny` and `docs`. A failed `test` job still shows red on the pull request, but it does not block the merge.
-- `rust-release.json` protects `v*` tags. GitHub refuses the tag until every CI check passed on that commit, the test matrix included. Nobody can bypass it. A repo needs a CI workflow that runs these jobs on every push to the default branch.
+Rulesets in `rulesets/`, the same for every repo:
 
-Apply one with `rulesets/apply.sh <owner/repo> rulesets/<file>.json`. The script creates the ruleset or updates it by name. It keeps the repo's own bypass actors, unless the file sets `bypass_actors`. To add a required check, change the JSON and run the script again for each repo. A rule only one repo needs goes in a second ruleset in that repo. Organization rulesets need a paid plan, so each repo gets its own copy.
+- `main.json` protects the default branch and requires `pr-gate`.
+- `release.json` protects `v*` tags and requires `release-gate`. GitHub refuses the tag until that check passed on the commit. Nobody can bypass it.
+
+Apply one with `rulesets/apply.sh <owner/repo> rulesets/<file>.json`. The script creates the ruleset or updates it by name. It keeps the repo's own bypass actors, unless the file sets `bypass_actors`. A rule only one repo needs goes in a second ruleset in that repo. Organization rulesets need a paid plan, so each repo gets its own copy.
+
+A composite action, `ci/gate`, that fails unless every job it needs succeeded. Add two gate jobs at the end of `ci.yml`:
+
+```yaml
+  pr-gate:
+    name: pr-gate
+    if: always()
+    needs: [changes, fmt, deny, docs, zizmor] # the fast jobs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: AmplifiedEngineer/workflows/ci/gate@<sha> # vX.Y.Z
+        with:
+          needs: ${{ toJSON(needs) }}
+          allow-skipped: "true"
+
+  release-gate:
+    name: ${{ github.ref == 'refs/heads/main' && 'release-gate' || 'release-gate (preview)' }}
+    if: always()
+    needs: [changes, fmt, deny, docs, zizmor, test] # every job
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: AmplifiedEngineer/workflows/ci/gate@<sha> # vX.Y.Z
+        with:
+          needs: ${{ toJSON(needs) }}
+          allow-skipped: ${{ github.ref != 'refs/heads/main' }}
+```
+
+Keep `if: always()`. Without it a failed job skips the gate, and GitHub counts a skipped check as passed.
 
 A composite action, `ci/changes`, that says whether a pull request changes anything outside docs. A caller runs it in a `changes` job and gates its build and test jobs on `needs.changes.outputs.run == 'true'`. A skipped job still satisfies a required check, so a docs-only pull request skips the build and merges. A path filter on the workflow itself leaves the required check pending, so do not use one for a required check. Other events always report true.
 
-A composite action, `ci/rerun`, that reruns the failed jobs of a run when no runner picked up a job, a setup step broke or a job timed out. It allows three attempts in total. A run where a build, lint or test step failed is never repeated and stays red. Copy this caller to `.github/workflows/ci-retry.yml` and list your CI workflows:
+Two composite actions that run after CI. `ci/rerun` reruns the failed jobs of a run when no runner picked up a job, a setup step broke or a job timed out. It allows three attempts in total. A run where a build, lint or test step failed is never repeated and stays red. `ci/main-status` keeps one open issue while CI is red on the default branch and closes it when CI is green. Copy this caller to `.github/workflows/ci-retry.yml` and list your CI workflows:
 
 ```yaml
 name: ci-retry
 
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] checks out nothing and runs no code from the run it follows
     workflows: [ci]
     types: [completed]
 
 permissions: {}
 
+concurrency:
+  group: ci-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
 jobs:
-  rerun:
-    name: rerun runner failures
-    if: github.event.workflow_run.conclusion != 'success'
+  after-ci:
+    name: after ci
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      actions: write
+      actions: write # reruns the failed jobs
+      issues: write # keeps the "main is red" issue
     steps:
-      - uses: AmplifiedEngineer/workflows/ci/rerun@<sha> # vX.Y.Z
+      - id: rerun
+        uses: AmplifiedEngineer/workflows/ci/rerun@<sha> # vX.Y.Z
+      - uses: AmplifiedEngineer/workflows/ci/main-status@<sha> # vX.Y.Z
+        with:
+          reran: ${{ steps.rerun.outputs.reran }}
 ```
 
 Do not check out the repo in this workflow. It holds a write token, and the run it follows can come from a pull request.
 
-A reusable workflow, `zizmor.yml`, that scans the GitHub Actions files of a repo with zizmor at the `auditor` level. Any finding fails the job. Fix the cause of a finding. When there is no safe fix, ignore it on its own line with `# zizmor: ignore[<rule>] <reason>`. Copy this caller to `.github/workflows/zizmor.yml` and add `zizmor / scan` to the required checks:
+A reusable workflow, `zizmor.yml`, that scans the GitHub Actions files of a repo with zizmor at the `auditor` level. Any finding fails the job. Fix the cause of a finding. When there is no safe fix, ignore it on its own line with `# zizmor: ignore[<rule>] <reason>`. Call it from a job in `ci.yml` and list that job in both gates:
 
 ```yaml
-name: zizmor
-
-on:
-  pull_request:
-  merge_group:
-  push:
-    branches: [main]
-  # New rules and new advisories can flag a file that did not change.
-  schedule:
-    - cron: "29 6 * * 1"
-  workflow_dispatch:
-
-permissions: {}
-
-concurrency:
-  group: caller-zizmor-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
-
-jobs:
   zizmor:
     name: zizmor
     permissions:

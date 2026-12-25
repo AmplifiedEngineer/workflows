@@ -6,11 +6,13 @@ on:
   merge_group:
   push:
     branches: [main]
+  schedule:
+    - cron: "41 4 * * *"
 
 permissions: {}
 
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -70,3 +72,29 @@ jobs:
           persona: auditor
           advanced-security: false
           annotations: true
+
+  # Both gates need always(): a failed job would skip them, and GitHub counts a skipped check as
+  # passed.
+  pr-gate:
+    name: pr-gate
+    if: always()
+    needs: [check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: $/ci/gate
+        with:
+          needs: ${{ toJSON(needs) }}
+
+  release-gate:
+    name: ${{ github.ref == 'refs/heads/main' && 'release-gate' || 'release-gate (preview)' }}
+    if: always()
+    needs: [check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: $/ci/gate
+        with:
+          needs: ${{ toJSON(needs) }}

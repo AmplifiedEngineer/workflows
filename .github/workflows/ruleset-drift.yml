@@ -1,0 +1,64 @@
+name: ruleset-drift
+
+# Compares the live rulesets of every public repo with rulesets/*.json and keeps one open issue
+# while they differ.
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ruleset-drift
+  cancel-in-progress: false
+
+jobs:
+  drift:
+    name: drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # keeps the drift issue
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare and report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          TITLE: Rulesets differ from the shared files
+        run: |
+          set -euo pipefail
+          report="$(bash rulesets/drift.sh "$OWNER")"
+          issue="$(gh issue list --state open --author "app/github-actions" --limit 200 --json number,title |
+            jq -r --arg title "$TITLE" '[.[] | select(.title == $title) | .number][0] // empty')"
+          if [ -z "$report" ]; then
+            echo "Every repo matches."
+            [ -z "$issue" ] || gh issue close "$issue" --comment "Every repo matches again."
+            exit 0
+          fi
+          body="$(printf '%s\n' "$report" | sed 's/^/- /')
+
+          Apply the shared file with rulesets/apply.sh, or change the file when the difference is wanted."
+          if [ -n "$issue" ]; then
+            gh issue edit "$issue" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"
+          fi
+          echo "$report"
+          exit 1

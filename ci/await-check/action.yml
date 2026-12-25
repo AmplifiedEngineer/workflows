@@ -1,0 +1,30 @@
+name: Await check
+description: Wait until a check passes on a commit. A release job calls it before it creates the tag, because the tag ruleset refuses a commit whose release-gate has not passed yet. It fails when the check failed and its run is over, or when the time is up.
+
+inputs:
+  check:
+    description: Name of the check.
+    default: release-gate
+  sha:
+    description: The commit.
+    default: ${{ github.sha }}
+  timeout-minutes:
+    description: How long to wait. Set the timeout of the job above it.
+    default: "60"
+  token:
+    description: Token that can read checks and workflow runs. The default token can, on a public repo.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Wait for the check
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        CHECK: ${{ inputs.check }}
+        SHA: ${{ inputs.sha }}
+        TIMEOUT_MINUTES: ${{ inputs.timeout-minutes }}
+        AWAIT: ${{ github.action_path }}/await-check.sh
+      run: bash "$AWAIT"

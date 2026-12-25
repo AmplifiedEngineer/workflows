@@ -20,7 +20,7 @@ Rulesets in `rulesets/`, the same for every repo:
 - `main.json` protects the default branch and requires `pr-gate`.
 - `release.json` protects `v*` tags and requires `release-gate`. GitHub refuses the tag until that check passed on the commit. Nobody can bypass it.
 
-Apply one with `rulesets/apply.sh <owner/repo> rulesets/<file>.json`. The script creates the ruleset or updates it by name. It keeps the repo's own bypass actors, unless the file sets `bypass_actors`. A rule only one repo needs goes in a second ruleset in that repo. Organization rulesets need a paid plan, so each repo gets its own copy.
+Apply one with `rulesets/apply.sh <owner/repo> rulesets/<file>.json`. The script creates the ruleset or updates it by name. It keeps the repo's own bypass actors, unless the file sets `bypass_actors`. A rule only one repo needs goes in a second ruleset in that repo. Organization rulesets need a paid plan, so each repo gets its own copy. `rulesets/drift.sh <owner>` compares every public repo with these files. The `ruleset-drift` workflow runs it each week and keeps one open issue while something differs.
 
 A composite action, `ci/gate`, that fails unless every job it needs succeeded. Add two gate jobs at the end of `ci.yml`:
 
@@ -89,6 +89,26 @@ jobs:
 ```
 
 Do not check out the repo in this workflow. It holds a write token, and the run it follows can come from a pull request.
+
+A composite action, `ci/await-check`, that waits until `release-gate` passed on a commit. A repo that releases on its own after a merge calls it before the release job, because GitHub refuses the tag until then. A person who starts a release by hand does not need it.
+
+```yaml
+  await-gate:
+    name: await release-gate
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions: {}
+    concurrency:
+      group: await-gate-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: AmplifiedEngineer/workflows/ci/await-check@<sha> # vX.Y.Z
+
+  release:
+    needs: await-gate
+    if: ${{ !failure() && !cancelled() }} # still runs when await-gate is skipped
+```
 
 A reusable workflow, `zizmor.yml`, that scans the GitHub Actions files of a repo with zizmor at the `auditor` level. Any finding fails the job. Fix the cause of a finding. When there is no safe fix, ignore it on its own line with `# zizmor: ignore[<rule>] <reason>`. Call it from a job in `ci.yml` and list that job in both gates:
 

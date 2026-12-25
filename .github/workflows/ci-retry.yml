@@ -1,0 +1,31 @@
+# Runs after each check run. It reruns the failed jobs when no runner picked up a job, a setup step
+# broke or a job timed out. A run where a build, lint or test step failed stays red. While check is
+# red on main, one open issue says so.
+
+name: ci-retry
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] checks out nothing and runs no code from the run it follows
+    workflows: [check]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: ci-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  after-ci:
+    name: after ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # reruns the failed jobs
+      issues: write # keeps the "main is red" issue
+    steps:
+      - id: rerun
+        uses: $/ci/rerun
+      - uses: $/ci/main-status
+        with:
+          reran: ${{ steps.rerun.outputs.reran }}

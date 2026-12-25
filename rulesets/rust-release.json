@@ -1,0 +1,49 @@
+{
+  "name": "Release needs green CI",
+  "target": "tag",
+  "enforcement": "active",
+  "bypass_actors": [],
+  "conditions": {
+    "ref_name": {
+      "exclude": [],
+      "include": [
+        "refs/tags/v*"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": false,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [
+          {
+            "context": "changes",
+            "integration_id": 15368
+          },
+          {
+            "context": "fmt",
+            "integration_id": 15368
+          },
+          {
+            "context": "deny",
+            "integration_id": 15368
+          },
+          {
+            "context": "docs",
+            "integration_id": 15368
+          },
+          {
+            "context": "test (ubuntu-latest)",
+            "integration_id": 15368
+          },
+          {
+            "context": "test (macos-latest)",
+            "integration_id": 15368
+          }
+        ]
+      }
+    }
+  ]
+}

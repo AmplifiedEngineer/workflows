@@ -29,7 +29,7 @@ fi
 name="$(field .name)"
 url="$(field .html_url)"
 title="$DEFAULT_BRANCH is red: $name"
-issue="$(gh issue list --state open --author "app/github-actions" --limit 200 --json number,title |
+issue="$(gh issue list --state open --author "github-actions[bot]" --limit 200 --json number,title |
   jq -r --arg title "$title" '[.[] | select(.title == $title) | .number][0] // empty')"
 
 if [ "$(field .conclusion)" = success ]; then

@@ -57,6 +57,16 @@ runs:
             echo "A newer commit replaced this run. Leaving it as it is."
             exit 0
           fi
+          # The runs of a closed pull request are cancelled on purpose.
+          event="$(jq -r .event "$run_file")"
+          if [[ "$event" = pull_request* ]]; then
+            # Unknown counts as open: a lost runner failure is worse than one extra run.
+            open="$(gh api --method GET "repos/$GH_REPO/pulls" -f state=open -f head="${GH_REPO%%/*}:$branch" --jq length)" || open=unknown
+            if [ "$open" = 0 ]; then
+              echo "The pull request is closed. Leaving the run as it is."
+              exit 0
+            fi
+          fi
         fi
 
         gh run view "$RUN_ID" --json jobs > "$jobs_file"

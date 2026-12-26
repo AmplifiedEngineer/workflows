@@ -7,7 +7,8 @@
 3. A `v*` tag needs a green `release-gate` on that commit. Nobody can bypass it.
 4. A real failure stays red. Only runner, setup and timeout failures are rerun, three attempts in total.
 5. `skipped`, `cancelled` and "never ran" count as failure in `release-gate`.
-6. Every repo has the same two gate names, so every repo has the same ruleset files.
+6. Merging or closing a pull request cancels its queued and running jobs.
+7. Every repo has the same two gate names, so every repo has the same ruleset files.
 
 ## From a pull request to a release
 
@@ -35,7 +36,9 @@ flowchart TD
   Q1 -- yes --> Red["Stays red. No rerun"]
   Q1 -- no --> Q2{Did a newer commit replace this run?}
   Q2 -- yes --> Leave[Leave it]
-  Q2 -- no --> Q3{Fewer than 3 attempts?}
+  Q2 -- no --> Q5{Is the pull request closed?}
+  Q5 -- yes --> Leave
+  Q5 -- no --> Q3{Fewer than 3 attempts?}
   Q3 -- yes --> Rerun["Rerun the failed jobs (ci/rerun)"] --> F2[Job ends] --> Q4{Passed?}
   Q4 -- yes --> Green[Green]
   Q4 -- no --> F
@@ -77,7 +80,7 @@ A run that stops before publish leaves a draft. Rerun the failed jobs and it con
 ```mermaid
 flowchart LR
   subgraph W["AmplifiedEngineer/workflows (versioned)"]
-    A["Actions: changes, rust-check, gate, await-check, rerun, main-status"]
+    A["Actions: changes, rust-check, gate, await-check, rerun, main-status, cancel-closed"]
     Z[zizmor workflow]
     J["Rulesets: main.json, release.json"]
     D[Weekly drift check]
@@ -94,6 +97,7 @@ flowchart LR
 | Failure | Defence |
 |---|---|
 | No macOS runner | Not required on a PR, not started in the merge queue, `ci/rerun` |
+| A merged PR keeps jobs in the runner queue | `pr-closed` cancels them (`ci/cancel-closed`) |
 | Release with a red commit | Tag ruleset with no bypass |
 | A check passes without running (playbook macOS) | `release-gate` fails on skipped work |
 | A renamed job breaks a ruleset | Two fixed gate names |

@@ -1,0 +1,40 @@
+name: Cancel the runs of a closed pull request
+description: Cancel every queued or running workflow run of a pull request that was merged or closed, so it does not hold a runner. Runs on main, runs of another open pull request and runs that the closing itself started are left alone. Call it from a pull_request workflow for the closed type, in a job that may write to Actions.
+
+inputs:
+  token:
+    description: Token with write access to Actions.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Cancel the runs of the closed pull request
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        BRANCH: ${{ github.event.pull_request.head.ref }}
+        NUMBER: ${{ github.event.pull_request.number }}
+        CLOSED_AT: ${{ github.event.pull_request.closed_at }}
+        SELECT: ${{ github.action_path }}/select-runs.sh
+      run: |
+        set -euo pipefail
+        runs_file="$RUNNER_TEMP/runs-$NUMBER.json"
+        for status in queued in_progress waiting pending requested; do
+          gh api --method GET "repos/$GH_REPO/actions/runs" \
+            -f branch="$BRANCH" -f status="$status" -f per_page=100
+        done > "$runs_file"
+        ids="$(bash "$SELECT" --json-file "$runs_file" --repo "$GH_REPO" --number "$NUMBER" --closed-at "$CLOSED_AT")"
+        if [ -z "$ids" ]; then
+          echo "No run is left to cancel."
+          exit 0
+        fi
+        for id in $ids; do
+          # A run that ends in the meantime cannot be cancelled, and that is fine.
+          if gh run cancel "$id"; then
+            echo "Cancelled $id."
+          else
+            echo "Run $id had already ended."
+          fi
+        done

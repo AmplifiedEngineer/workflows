@@ -88,6 +88,34 @@ jobs:
           reran: ${{ steps.rerun.outputs.reran }}
 ```
 
+A composite action, `ci/cancel-closed`, that cancels the queued and running jobs of a pull request once it is merged or closed. GitHub leaves them in the queue otherwise, where they hold macOS runners. It never touches a run on main, a run of another open pull request, or a run that the closing started. A pull request from a fork is skipped, because its token cannot cancel runs. Copy this caller to `.github/workflows/pr-closed.yml`:
+
+```yaml
+name: pr-closed
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+concurrency:
+  group: pr-closed-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  cancel-runs:
+    name: cancel runs
+    # The token of a pull request from a fork cannot cancel runs.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # cancels the runs
+    steps:
+      - uses: AmplifiedEngineer/workflows/ci/cancel-closed@<sha> # vX.Y.Z
+```
+
 Do not check out the repo in this workflow. It holds a write token, and the run it follows can come from a pull request.
 
 A composite action, `ci/await-check`, that waits until `release-gate` passed on a commit. A repo that releases on its own after a merge calls it before the release job, because GitHub refuses the tag until then. A person who starts a release by hand does not need it.

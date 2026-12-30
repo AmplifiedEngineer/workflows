@@ -73,12 +73,98 @@ jobs:
           advanced-security: false
           annotations: true
 
+  # Canaries call each shared workflow from this commit, so a broken one fails here before v1 moves.
+  canary-fast:
+    name: canary fast checks
+    permissions:
+      contents: read
+    uses: $/.github/workflows/fast-checks.yml
+    with:
+      working-directory: ci/fixtures/rust
+
+  canary-test:
+    name: canary rust test
+    permissions:
+      contents: read
+    uses: $/.github/workflows/rust-test.yml
+    with:
+      working-directory: ci/fixtures/rust
+
+  canary-node:
+    name: canary node test
+    permissions:
+      contents: read
+    uses: $/.github/workflows/node-test.yml
+    with:
+      node-version: "24"
+      working-directory: ci/fixtures/node
+
+  canary-osv:
+    name: canary osv scan
+    permissions:
+      contents: read
+    uses: $/.github/workflows/osv-scan.yml
+
+  # Every OS and CPU runs on main only, so no pull request waits for macOS or Windows.
+  canary-test-all:
+    name: canary rust test, all runners
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/rust-test.yml
+    with:
+      candidate: true
+      working-directory: ci/fixtures/rust
+
+  canary-build:
+    name: canary rust build
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write # signs the attestation
+      attestations: write # stores the attestation
+    uses: $/.github/workflows/rust-build.yml
+    with:
+      targets: >-
+        ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl", "x86_64-apple-darwin",
+        "aarch64-apple-darwin", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
+      package: fixture
+      bin: fixture
+      working-directory: ci/fixtures/rust
+
+  canary-verify:
+    name: canary attestation
+    needs: canary-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      attestations: read # reads the build attestation
+    steps:
+      - name: Download the built files
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: release-fixture-*
+          merge-multiple: true
+          path: dist
+
+      - name: Verify the attestation a release will check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for file in dist/*; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow AmplifiedEngineer/workflows/.github/workflows/rust-build.yml \
+              --source-ref refs/heads/main --source-digest "$GITHUB_SHA"
+          done
+
   # Both gates need always(): a failed job would skip them, and GitHub counts a skipped check as
   # passed.
   pr-gate:
     name: pr-gate
     if: always()
-    needs: [check]
+    needs: [check, canary-fast, canary-test, canary-node, canary-osv]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -90,7 +176,7 @@ jobs:
   release-gate:
     name: ${{ github.ref == 'refs/heads/main' && 'release-gate' || 'release-gate (preview)' }}
     if: always()
-    needs: [check]
+    needs: [check, canary-fast, canary-test, canary-node, canary-osv, canary-test-all, canary-build, canary-verify]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -98,3 +184,5 @@ jobs:
       - uses: $/ci/gate
         with:
           needs: ${{ toJSON(needs) }}
+          # The all runner canaries are skipped off main.
+          allow-skipped: ${{ github.ref != 'refs/heads/main' }}

@@ -8,6 +8,9 @@ inputs:
   locked:
     description: Fail when Cargo.lock needs an update.
     default: "true"
+  working-directory:
+    description: Directory of the crate.
+    default: .
 
 runs:
   using: composite
@@ -23,14 +26,17 @@ runs:
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         save-if: ${{ inputs.save-cache }}
+        workspaces: ${{ inputs.working-directory }}
 
     # rust-toolchain.toml pins the version but installs no components.
     - name: Add clippy
       shell: bash
+      working-directory: ${{ inputs.working-directory }}
       run: rustup component add clippy
 
     - name: cargo clippy
       shell: bash
+      working-directory: ${{ inputs.working-directory }}
       env:
         LOCKED: ${{ inputs.locked == 'true' && '--locked' || '' }}
       run: cargo clippy $LOCKED --workspace --all-targets -- -D warnings
@@ -39,12 +45,14 @@ runs:
     # there. Tests may use them, so this covers the library and the binary only.
     - name: cargo clippy (no unwrap or expect outside tests)
       shell: bash
+      working-directory: ${{ inputs.working-directory }}
       env:
         LOCKED: ${{ inputs.locked == 'true' && '--locked' || '' }}
       run: cargo clippy $LOCKED --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D clippy::expect_used
 
     - name: cargo test
       shell: bash
+      working-directory: ${{ inputs.working-directory }}
       env:
         LOCKED: ${{ inputs.locked == 'true' && '--locked' || '' }}
       run: cargo test $LOCKED --workspace

@@ -1,0 +1,82 @@
+# Clippy and tests. Linux x86_64 only, unless the commit is a release candidate, which adds every
+# other OS and CPU the repo ships to.
+name: rust-test
+
+on:
+  workflow_call:
+    inputs:
+      candidate:
+        description: Run every OS and CPU. Pass the output of ci/candidate.
+        type: boolean
+        default: false
+      windows:
+        description: The repo ships to Windows.
+        type: boolean
+        default: true
+      arm:
+        description: Include the arm64 Linux and Windows runners.
+        type: boolean
+        default: true
+      working-directory:
+        description: Directory of the crate.
+        type: string
+        default: .
+
+permissions: {}
+
+jobs:
+  matrix:
+    name: matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      os: ${{ steps.os.outputs.os }}
+    steps:
+      - name: List the runners
+        id: os
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+          WINDOWS: ${{ inputs.windows }}
+          ARM: ${{ inputs.arm }}
+        run: |
+          os="$(jq -cn --arg c "$CANDIDATE" --arg w "$WINDOWS" --arg a "$ARM" '
+            ["ubuntu-latest"]
+            + if $c != "true" then [] else
+                (if $a == "true" then ["ubuntu-24.04-arm"] else [] end)
+                + ["macos-15-intel", "macos-latest"]
+                + (if $w == "true" then ["windows-latest"] + (if $a == "true" then ["windows-11-arm"] else [] end) else [] end)
+              end')"
+          echo "os=$os" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: test (${{ matrix.os }})
+    needs: matrix
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.matrix.outputs.os) }}
+    env:
+      # Incremental data and debug info only slow a build that runs once per job.
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/ci/rust-check
+        with:
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+          working-directory: ${{ inputs.working-directory }}

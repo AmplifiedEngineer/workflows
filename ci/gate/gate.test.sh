@@ -21,4 +21,9 @@ expect "no jobs" fail true '{}'
 expect "bad input" fail true 'not json'
 expect "empty input" fail true ''
 
+# A gate that allows skipped jobs still fails on a failed candidate check or a failed OS job.
+expect "non candidate with skipped OS jobs" ok true '{"candidate":{"result":"success"},"os":{"result":"skipped"}}'
+expect "candidate with a failed OS job" fail true '{"candidate":{"result":"success"},"os":{"result":"failure"}}'
+expect "failed candidate job" fail true '{"candidate":{"result":"failure"},"os":{"result":"skipped"}}'
+
 echo "gate.test.sh: $pass checks passed"

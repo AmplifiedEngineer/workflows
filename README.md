@@ -54,7 +54,20 @@ A composite action, `ci/gate`, that fails unless every job it needs succeeded. A
 
 Keep `if: always()`. Without it a failed job skips the gate, and GitHub counts a skipped check as passed.
 
-A composite action, `ci/changes`, that says whether a pull request changes anything outside docs. A caller runs it in a `changes` job and gates its build and test jobs on `needs.changes.outputs.run == 'true'`. A skipped job still satisfies a required check, so a docs-only pull request skips the build and merges. A path filter on the workflow itself leaves the required check pending, so do not use one for a required check. Other events always report true.
+Shared jobs are reusable workflows. A caller lists each one in its `pr-gate` and `release-gate` jobs:
+
+| Workflow | What it runs |
+|---|---|
+| `fast-checks.yml` | `cargo fmt`, `cargo deny`, license headers, secret scan and `zizmor`. Set `rust: false` in a repo with no crate. |
+| `osv-scan.yml` | Known vulnerabilities in the locked dependencies. |
+| `rust-test.yml` | Clippy and tests on Linux. With `candidate: true`, every OS and CPU. |
+| `rust-build.yml` | One release build per target, attested and uploaded. |
+| `node-test.yml` | `npm ci` and the caller's checks. |
+| `housekeeping.yml` | Reruns, the "main is red" issue and cancelling the runs of a closed pull request. |
+
+`ci/candidate` says whether the crate version has no published release. A caller passes its output to `rust-test.yml` and builds only when it is `true`.
+
+A composite action, `ci/changes`, that says whether a pull request needs a build. A caller runs it in a `changes` job and gates its build and test jobs on `needs.changes.outputs.run == 'true'`. It reports false for a docs-only pull request. It also reports false when the only other change is the version of your own crates in `Cargo.toml` and `Cargo.lock`, as in a release pull request. A skipped job still satisfies a required check, so these pull requests skip the build and merge. A path filter on the workflow itself leaves the required check pending, so do not use one for a required check. Other events always report true, and so does any failed check.
 
 Two composite actions that run after CI. `ci/rerun` reruns the failed jobs of a run when no runner picked up a job, a setup step broke or a job timed out. It allows three attempts in total. A run where a build, lint or test step failed is never repeated and stays red. `ci/main-status` keeps one open issue while CI is red on the default branch and closes it when CI is green. Copy this caller to `.github/workflows/ci-retry.yml` and list your CI workflows:
 

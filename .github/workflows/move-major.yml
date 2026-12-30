@@ -1,0 +1,58 @@
+# Moves the major alias tag with the App token. The tag ruleset lets only the App move a tag.
+name: move-major
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag that v1 should point at.
+        type: string
+        required: true
+      allow-back:
+        description: Move v1 to a lower version, for a rollback.
+        type: boolean
+        default: false
+    secrets:
+      app-client-id:
+        description: Client ID of the GitHub App that moves the tag.
+        required: true
+      app-private-key:
+        description: Private key of that App.
+        required: true
+
+permissions: {}
+
+jobs:
+  move:
+    name: move
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    concurrency:
+      group: move-major-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+
+      - name: Create the App token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.app-client-id }}
+          private-key: ${{ secrets.app-private-key }}
+          permission-contents: write
+
+      - name: Move v1
+        uses: $/ci/move-major
+        with:
+          tag: ${{ inputs.tag }}
+          allow-back: ${{ inputs.allow-back }}
+          token: ${{ steps.app.outputs.token }}
+          # A rollback by hand names an older tag on purpose.
+          commit: ${{ !inputs.allow-back && github.sha || '' }}

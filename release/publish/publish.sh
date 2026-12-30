@@ -62,13 +62,21 @@ draft() {
 }
 
 publish() {
-  local assets name
+  local assets wanted name
   [ "$drafts" = 1 ] || fail "$TAG has no draft release."
+  [ -f "$DIR/$sums" ] || fail "There is no $DIR/$sums, run draft mode first."
   echo "Checking the assets of $TAG"
   assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')" ||
     fail "Cannot list the assets of $TAG."
-  for name in "${names[@]}"; do
-    grep -Fxq -- "$name" <<<"$assets" || fail "$TAG has no asset $name."
+  wanted="$(printf '%s\n' "${names[@]}" "$sums")"
+  # A reused draft can hold files nobody verified, so the two lists must be equal.
+  [ "$(sort <<<"$assets")" = "$(sort <<<"$wanted")" ] ||
+    fail "The assets of $TAG are not the files of $DIR: ${assets//$'\n'/ }."
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+  gh release download "$TAG" -D "$work" || fail "Cannot download the assets of $TAG."
+  for name in "${names[@]}" "$sums"; do
+    cmp -s "$DIR/$name" "$work/$name" || fail "The asset $name of $TAG differs from $DIR/$name."
   done
   echo "Publishing $TAG"
   gh release edit "$TAG" --draft=false --latest || fail "Cannot publish $TAG."

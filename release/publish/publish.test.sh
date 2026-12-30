@@ -21,7 +21,7 @@ case "$1 $2" in
   "release view")
     [ "$3 $4 $5 $6" = "v1.0.0 --json assets --jq" ] || unexpected "$@"
     api_error view
-    jq -Rn '{assets: [inputs | {name: .}]}' assets | jq -r "$7"
+    ls -A remote | jq -Rn '{assets: [inputs | {name: .}]}' | jq -r "$7"
     ;;
   "release create")
     shift 2
@@ -36,9 +36,14 @@ case "$1 $2" in
     api_error upload
     clobber=false
     for arg; do
-      if [ "$arg" = --clobber ]; then clobber=true; else basename "$arg" >> assets; fi
+      if [ "$arg" = --clobber ]; then clobber=true; else cp "$arg" remote/; fi
     done
     [ "$clobber" = true ] || unexpected "upload without --clobber"
+    ;;
+  "release download")
+    [ "$3 $4" = "v1.0.0 -D" ] || unexpected "$@"
+    api_error download
+    cp remote/* "$5/"
     ;;
   "release edit")
     shift 2
@@ -62,7 +67,7 @@ setup() {
   echo b > "$dir/dist/b.tar.gz"
   echo a > "$dir/dist/a"
   printf '%s\n' "$2" > "$dir/releases.json"
-  : > "$dir/assets"
+  mkdir "$dir/remote"
   : > "$dir/calls"
 }
 
@@ -101,7 +106,7 @@ expect_ok draft "$create\nupload"
 [ "$(sed 's/^[0-9a-f]\{64\}  //' "$dir/dist/SHA256SUMS")" = "$(printf 'a\nb.tar.gz')" ] ||
   fail "sums $(cat "$dir/dist/SHA256SUMS")"
 (cd "$dir/dist" && shasum -a 256 -c SHA256SUMS > /dev/null) || fail "sums do not match"
-[ "$(sort "$dir/assets")" = "$(printf 'SHA256SUMS\na\nb.tar.gz' | sort)" ] || fail "assets $(cat "$dir/assets")"
+[ "$(cd "$dir/remote" && printf "%s\n" * | sort)" = "$(printf 'SHA256SUMS\na\nb.tar.gz' | sort)" ] || fail "assets $(ls "$dir/remote")"
 expect_ok publish publish
 
 setup "title and notes file" '[]'
@@ -148,14 +153,31 @@ expect_error draft "Cannot upload" upload
 
 setup "publish without a release" '[]'
 expect_error publish "no draft"
-setup "publish with a missing asset" "$draft"
-echo a > "$dir/assets"
-expect_error publish "b.tar.gz"
-setup "API error on assets" "$draft"
+# A draft that matches dist, ready to publish.
+drafted() {
+  setup "$1" "$draft"
+  (cd "$dir/dist" && shasum -a 256 a b.tar.gz > SHA256SUMS)
+  cp "$dir/dist/"* "$dir/remote/"
+}
+drafted "publish with a missing asset"
+rm "$dir/remote/b.tar.gz"
+expect_error publish "assets"
+drafted "publish with an extra asset"
+echo x > "$dir/remote/extra"
+expect_error publish "assets"
+drafted "publish without the checksum asset"
+rm "$dir/remote/SHA256SUMS"
+expect_error publish "assets"
+drafted "publish with a changed asset"
+echo tampered > "$dir/remote/a"
+expect_error publish "differs"
+drafted "API error on assets"
 touch "$dir/api-error-view"
 expect_error publish "Cannot list the assets"
-setup "publish call fails" "$draft"
-printf 'a\nb.tar.gz\n' > "$dir/assets"
+drafted "API error on download"
+touch "$dir/api-error-download"
+expect_error publish "Cannot download"
+drafted "publish call fails"
 touch "$dir/api-error-edit"
 expect_error publish "Cannot publish" publish
 setup "unknown mode" '[]'

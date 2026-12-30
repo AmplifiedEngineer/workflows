@@ -5,6 +5,13 @@ on:
     types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
+  # Creates v1 the first time, or moves it back after a bad release.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag that v1 should point at, such as v1.2.3.
+        required: true
+        type: string
 
 permissions: {}
 
@@ -25,10 +32,26 @@ jobs:
   release:
     name: release
     needs: await-gate
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ !failure() && !cancelled() && github.event_name != 'workflow_dispatch' }}
     permissions:
       contents: write # the called release job creates the tag and release
     uses: $/.github/workflows/release-continuous.yml
+    secrets:
+      app-client-id: ${{ secrets.BOT_APP_CLIENT_ID }}
+      app-private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+
+  # Every repo calls these workflows at v1, so this is the step that ships a change to them.
+  move-v1:
+    name: move v1
+    needs: release
+    if: >-
+      !failure() && !cancelled() && github.ref == 'refs/heads/main'
+      && (github.event_name == 'workflow_dispatch' || needs.release.outputs.released == 'true')
+    permissions: {}
+    uses: $/.github/workflows/move-major.yml
+    with:
+      tag: ${{ inputs.tag || needs.release.outputs.tag }}
+      allow-back: ${{ github.event_name == 'workflow_dispatch' }}
     secrets:
       app-client-id: ${{ secrets.BOT_APP_CLIENT_ID }}
       app-private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}

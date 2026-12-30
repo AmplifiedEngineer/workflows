@@ -1,0 +1,35 @@
+name: Move major tag
+description: Move the major alias tag v1 to a release. It only moves forward unless allow-back is set, and it leaves v1 alone for a release with another major.
+
+inputs:
+  tag:
+    description: The release tag, such as v1.2.3.
+    required: true
+  allow-back:
+    description: Set "true" to move v1 to a lower version, for a rollback.
+    default: "false"
+  commit:
+    description: When set, move v1 only if the release tag is on this commit.
+    default: ""
+  token:
+    description: Token that can write tag refs.
+    required: true
+
+outputs:
+  moved:
+    description: true when v1 was created or moved, otherwise false.
+    value: ${{ steps.move.outputs.moved }}
+
+runs:
+  using: composite
+  steps:
+    - name: Move v1
+      id: move
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+        ALLOW_BACK: ${{ inputs.allow-back }}
+        GH_TOKEN: ${{ inputs.token }}
+        COMMIT: ${{ inputs.commit }}
+        MOVE: ${{ github.action_path }}/move.sh
+      run: bash "$MOVE"

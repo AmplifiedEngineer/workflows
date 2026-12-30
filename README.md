@@ -65,6 +65,8 @@ Shared jobs are reusable workflows. A caller lists each one in its `pr-gate` and
 | `node-test.yml` | `npm ci` and the caller's checks. |
 | `housekeeping.yml` | Reruns, the "main is red" issue and cancelling the runs of a closed pull request. |
 
+From `v1.0.0` on, the repos of this organisation call these at `@v1`. Callers outside it pin a commit SHA, as the examples below do. After a `1.x.y` release, `release.yml` moves `v1` to it with `ci/move-major`. To go back after a bad release, run the `release` workflow by hand with the older tag, then revert the bad change before the next merge, or that release moves `v1` forward onto it again. If a later run cancels the queued rollback, start it again.
+
 `ci/candidate` says whether the crate version has no published release. A caller passes its output to `rust-test.yml` and builds only when it is `true`.
 
 A composite action, `ci/changes`, that says whether a pull request needs a build. A caller runs it in a `changes` job and gates its build and test jobs on `needs.changes.outputs.run == 'true'`. It reports false for a docs-only pull request. It also reports false when the only other change is the version of your own crates in `Cargo.toml` and `Cargo.lock`, as in a release pull request. A skipped job still satisfies a required check, so these pull requests skip the build and merge. A path filter on the workflow itself leaves the required check pending, so do not use one for a required check. Other events always report true, and so does any failed check.

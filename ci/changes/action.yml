@@ -10,7 +10,7 @@ inputs:
       LICENSE
       .github/ISSUE_TEMPLATE/*
   token:
-    description: Token used to list the pull request files and read the Cargo files.
+    description: Token used to list the pull request files and read the Cargo files. The job needs contents and pull-requests read.
     default: ${{ github.token }}
 
 outputs:

@@ -9,6 +9,8 @@ import sys
 from urllib.parse import quote
 
 CARGO_FILES = ("Cargo.toml", "Cargo.lock")
+# The pull request files API returns no more than this, so a list this long may be cut short.
+MAX_LISTED_FILES = 3000
 
 
 def log(message):
@@ -44,35 +46,36 @@ def read_toml(path, ref):
                                 f"repos/{os.environ['REPO']}/contents/{quote(path)}?ref={ref}"))
 
 
-def mask_version(table):
+def mask_version(table, masked):
     # Only a literal version is masked, so adding, removing or inheriting one still counts.
     if isinstance(table, dict) and isinstance(table.get("version"), str):
+        masked.add(table["version"])
         table["version"] = ""
 
 
-def without_own_versions(path, document):
+def split_own_versions(path, document):
+    """Return the document without the versions of your own crates, and those versions."""
+    versions = set()
     if posixpath.basename(path) == "Cargo.toml":
-        mask_version(document.get("package"))
+        mask_version(document.get("package"), versions)
         workspace = document.get("workspace")
         if isinstance(workspace, dict):
-            mask_version(workspace.get("package"))
+            mask_version(workspace.get("package"), versions)
     else:
         for package in document.get("package", []):
             if "source" not in package:
-                mask_version(package)
+                mask_version(package, versions)
     # Compared as JSON text because Python treats true, 1 and 1.0 as equal.
-    return json.dumps(document, sort_keys=True, default=repr)
-
-
-def only_version_changed(path, base_ref, head_ref):
-    before, after = (without_own_versions(path, read_toml(path, ref)) for ref in (base_ref, head_ref))
-    return before == after
+    return json.dumps(document, sort_keys=True, default=repr), versions
 
 
 def build_needed():
     patterns = [line for line in os.environ["IGNORE"].splitlines() if line.strip()]
     log("Listing the changed files")
     files = changed_files()
+    if len(files) >= MAX_LISTED_FILES:
+        log("Too many files to list them all")
+        return True
     if not files:
         log("The file list is empty")
         return True
@@ -91,11 +94,21 @@ def build_needed():
         return False
     log("Finding the merge base")
     base_ref, head_ref = merge_base(), os.environ["HEAD_SHA"]
+    bumped, locked = set(), set()
     for path in cargo:
         log(f"Comparing {path}")
-        if not only_version_changed(path, base_ref, head_ref):
+        (before, old), (after, new) = (split_own_versions(path, read_toml(path, ref)) for ref in (base_ref, head_ref))
+        if before != after:
             log(f"Needs a build: {path} changes more than the version")
             return True
+        if posixpath.basename(path) == "Cargo.toml":
+            bumped |= new - old
+        else:
+            locked |= new
+    # A stale lock file fails every --locked build, so it must not skip the one that would show it.
+    if bumped - locked:
+        log("Needs a build: Cargo.lock does not carry the new version")
+        return True
     return False
 
 

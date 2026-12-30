@@ -71,6 +71,9 @@ jobs:
       TARGET: ${{ matrix.target }}
       PACKAGE: ${{ inputs.package }}
       BIN: ${{ inputs.bin }}
+      # A download that fails is tried again.
+      CARGO_NET_RETRY: "10"
+      RUSTUP_MAX_RETRIES: "10"
     defaults:
       run:
         # bash on every OS: Windows runs pwsh by default, where $TARGET is empty.
@@ -129,7 +132,10 @@ jobs:
           set -euo pipefail
           meta="$(cargo metadata --format-version 1 --no-deps --locked)"
           version="$(jq -r --arg p "$PACKAGE" '.packages[] | select(.name == $p) | .version' <<<"$meta" | tr -d '\r')"
-          bin_dir="target/$TARGET/release"
+          # A workspace member builds into the target folder of the workspace root.
+          target_dir="$(jq -r .target_directory <<<"$meta" | tr -d '\r')"
+          target_dir="${target_dir//\\//}"
+          bin_dir="$target_dir/$TARGET/release"
           exe="$bin_dir/$BIN"
           if [ "$RUNNER_OS" = Windows ]; then exe="$exe.exe"; fi
           if [ "$RUNNER_OS" = macOS ]; then
@@ -161,6 +167,8 @@ jobs:
             flags=()
             if [ "$RUNNER_OS" = macOS ]; then flags=(--no-mac-metadata); fi
             tar ${flags[@]+"${flags[@]}"} -czf "dist/$BIN-$VERSION-$TARGET.tar.gz" -C "$BIN_DIR" "$BIN"
+            [ "$(tar -tzf "dist/$BIN-$VERSION-$TARGET.tar.gz")" = "$BIN" ] \
+              || { echo "::error::The archive does not hold $BIN alone." >&2; exit 1; }
           fi
 
       - name: Attest the release files

@@ -60,5 +60,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: check-results
-          path: ${{ inputs.failure-artifact }}
+          # A uses step ignores the default working directory.
+          path: ${{ inputs.working-directory }}/${{ inputs.failure-artifact }}
           if-no-files-found: ignore

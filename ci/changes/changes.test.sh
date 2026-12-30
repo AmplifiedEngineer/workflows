@@ -88,7 +88,12 @@ new_case; changed docs/b.md renamed docs/a.md; expect "docs renamed" false
 new_case; version_bump; expect "version only" false
 new_case; version_bump; changed CHANGELOG.md; expect "version only and a changelog" false
 new_case; cargo crates/a/Cargo.toml '[package]\nname = "a"\nversion = "1.0.0"\n' '[package]\nname = "a"\nversion = "2.0.0" # new\n'
-expect "package version in a member" false
+cargo Cargo.lock "$(lock 1.0.0 1.0.0)" "$(lock 2.0.0 1.0.0)"; expect "package version in a member" false
+new_case; cargo Cargo.toml "$(toml 1.0.0 1)" "$(toml 1.1.0 1)"; expect "version bump without Cargo.lock" true
+new_case; cargo Cargo.toml "$(toml 1.0.0 1)" "$(toml 1.1.0 1)"; cargo Cargo.lock "$(lock 1.0.0 1.0.0)" "$(lock 1.0.5 1.0.0)"
+expect "Cargo.lock holds another version" true
+new_case; jq -n '[range(3000) | {filename: "docs/\(.).md", status: "added"}]' > "$CASE/files.json"
+expect "a file list cut short by the API" true
 
 new_case; cargo Cargo.toml "$(toml 1.0.0 1)" "$(toml 1.1.0 2)"; expect "dependency change in Cargo.toml" true
 new_case; cargo Cargo.lock "$(lock 1.0.0 1.0.0)" "$(lock 1.1.0 1.0.1)"; expect "dependency change in Cargo.lock" true

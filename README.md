@@ -69,6 +69,8 @@ From `v1.0.0` on, the repos of this organisation call these at `@v1`. Callers ou
 
 `ci/candidate` says whether the crate version has no published release. A caller passes its output to `rust-test.yml` and builds only when it is `true`.
 
+A repo released by a hand pushed tag does not build twice. `release/promote` downloads the files `ci` built for the tagged commit and checks their attestations. `release/publish` puts them on a draft release and then publishes it. `release/packages` opens one pull request in a package repo with auto-merge and does not wait for it.
+
 A composite action, `ci/changes`, that says whether a pull request needs a build. A caller runs it in a `changes` job and gates its build and test jobs on `needs.changes.outputs.run == 'true'`. It reports false for a docs-only pull request. It also reports false when the only other change is the version of your own crates in `Cargo.toml` and `Cargo.lock`, as in a release pull request. A skipped job still satisfies a required check, so these pull requests skip the build and merge. A path filter on the workflow itself leaves the required check pending, so do not use one for a required check. Other events always report true, and so does any failed check.
 
 Two composite actions that run after CI. `ci/rerun` reruns the failed jobs of a run when no runner picked up a job, a setup step broke or a job timed out. It allows three attempts in total. A run where a build, lint or test step failed is never repeated and stays red. `ci/main-status` keeps one open issue while CI is red on the default branch and closes it when CI is green. Copy this caller to `.github/workflows/ci-retry.yml` and list your CI workflows:

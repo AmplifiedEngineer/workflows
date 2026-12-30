@@ -108,6 +108,7 @@ jobs:
   # Every OS and CPU runs on main only, so no pull request waits for macOS or Windows.
   canary-test-all:
     name: canary rust test, all runners
+    if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
     uses: $/.github/workflows/rust-test.yml
@@ -117,6 +118,7 @@ jobs:
 
   canary-build:
     name: canary rust build
+    if: github.ref == 'refs/heads/main'
     permissions:
       contents: read
       id-token: write # signs the attestation
@@ -154,7 +156,7 @@ jobs:
           for file in dist/*; do
             gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
               --signer-workflow AmplifiedEngineer/workflows/.github/workflows/rust-build.yml \
-              --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
+              --source-ref refs/heads/main --source-digest "$GITHUB_SHA"
           done
 
   # Both gates need always(): a failed job would skip them, and GitHub counts a skipped check as

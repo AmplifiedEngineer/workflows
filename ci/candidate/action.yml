@@ -1,0 +1,30 @@
+name: Release candidate
+description: Say whether the checked out commit is a release candidate, which means the crate version in the manifest has no published GitHub release. A draft release does not count as published. Check out the repo first.
+
+inputs:
+  manifest:
+    description: Path to the Cargo manifest.
+    default: Cargo.toml
+  token:
+    description: Token that can read releases.
+    default: ${{ github.token }}
+
+outputs:
+  candidate:
+    description: true when v<version> has no published release, otherwise false.
+    value: ${{ steps.candidate.outputs.candidate }}
+  version:
+    description: The version in the manifest.
+    value: ${{ steps.candidate.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Look for a published release of the version
+      id: candidate
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        MANIFEST: ${{ inputs.manifest }}
+        CANDIDATE: ${{ github.action_path }}/candidate.sh
+      run: bash "$CANDIDATE"

@@ -1,0 +1,185 @@
+# Builds the release files once. A release later publishes these same bytes, so the attestation
+# made here names this file as the signer.
+name: rust-build
+
+on:
+  workflow_call:
+    inputs:
+      targets:
+        description: JSON list of Rust target triples.
+        type: string
+        required: true
+      package:
+        description: Cargo package to build.
+        type: string
+        required: true
+      bin:
+        description: Binary to build and smoke run.
+        type: string
+        required: true
+      package-script:
+        description: Script of the caller that writes the release files to dist/. It gets TARGET, VERSION and BIN_DIR. Empty packs the binary alone.
+        type: string
+        default: ""
+      working-directory:
+        description: Directory of the crate.
+        type: string
+        default: .
+
+permissions: {}
+
+jobs:
+  matrix:
+    name: matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      include: ${{ steps.include.outputs.include }}
+    steps:
+      - name: Pick a native runner for each target
+        id: include
+        env:
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          include="$(jq -ce '{
+              "x86_64-unknown-linux-musl": "ubuntu-latest",
+              "aarch64-unknown-linux-musl": "ubuntu-24.04-arm",
+              "x86_64-apple-darwin": "macos-15-intel",
+              "aarch64-apple-darwin": "macos-latest",
+              "x86_64-pc-windows-msvc": "windows-latest",
+              "aarch64-pc-windows-msvc": "windows-11-arm"
+            } as $runners
+            | if length == 0 then error("no targets") else . end
+            | map({target: ., os: ($runners[.] // error("unknown target \(.)"))})' <<<"$TARGETS")"
+          echo "include=$include" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: build (${{ matrix.target }})
+    needs: matrix
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write # signs the attestation
+      attestations: write # stores the attestation
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.matrix.outputs.include) }}
+    env:
+      TARGET: ${{ matrix.target }}
+      PACKAGE: ${{ inputs.package }}
+      BIN: ${{ inputs.bin }}
+      # A download that fails is tried again.
+      CARGO_NET_RETRY: "10"
+      RUSTUP_MAX_RETRIES: "10"
+    defaults:
+      run:
+        # bash on every OS: Windows runs pwsh by default, where $TARGET is empty.
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        if: runner.os == 'Linux'
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            archive.ubuntu.com:443
+            azure.archive.ubuntu.com:80
+            crates.io:443
+            fulcio.githubapp.com:443
+            fulcio.sigstore.dev:443
+            github.com:443
+            index.crates.io:443
+            objects.githubusercontent.com:443
+            ports.ubuntu.com:80
+            rekor.sigstore.dev:443
+            release-assets.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            security.ubuntu.com:443
+            static.crates.io:443
+            static.rust-lang.org:443
+            timestamp.githubapp.com:443
+            tuf-repo-cdn.sigstore.dev:443
+            tuf-repo.github.com:443
+            uploads.github.com:443
+            *.blob.core.windows.net:443
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Add the target
+        run: rustup target add "$TARGET"
+
+      - name: Install the musl C compiler
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y musl-tools
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            export "CARGO_TARGET_$(echo "$TARGET" | tr 'a-z-' 'A-Z_')_LINKER=rust-lld"
+            export "CC_$(echo "$TARGET" | tr '-' '_')=musl-gcc"
+          fi
+          cargo build --release --locked -p "$PACKAGE" --bin "$BIN" --target "$TARGET"
+
+      - name: Sign, check and smoke run
+        run: |
+          set -euo pipefail
+          meta="$(cargo metadata --format-version 1 --no-deps --locked)"
+          version="$(jq -r --arg p "$PACKAGE" '.packages[] | select(.name == $p) | .version' <<<"$meta" | tr -d '\r')"
+          # A workspace member builds into the target folder of the workspace root.
+          target_dir="$(jq -r .target_directory <<<"$meta" | tr -d '\r')"
+          target_dir="${target_dir//\\//}"
+          bin_dir="$target_dir/$TARGET/release"
+          exe="$bin_dir/$BIN"
+          if [ "$RUNNER_OS" = Windows ]; then exe="$exe.exe"; fi
+          if [ "$RUNNER_OS" = macOS ]; then
+            codesign --sign - --force "$exe"
+            codesign -dvv "$exe" 2>&1 | grep -q 'Signature=adhoc'
+          fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            file -b "$exe" | grep -qE 'static-pie linked|statically linked'
+          fi
+          out="$("$exe" --version | tr -d '\r')"
+          [ "$out" = "$BIN $version" ] \
+            || { echo "::error::$BIN --version says '$out', not '$BIN $version'." >&2; exit 1; }
+          { echo "VERSION=$version"; echo "BIN_DIR=$bin_dir"; echo "EXE=$exe"; } >> "$GITHUB_ENV"
+
+      - name: Write the release files
+        env:
+          PACKAGE_SCRIPT: ${{ inputs.package-script }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [ -n "$PACKAGE_SCRIPT" ]; then
+            bash "$PACKAGE_SCRIPT"
+          elif [ "$RUNNER_OS" = Windows ]; then
+            cp "$EXE" "dist/$BIN-$VERSION-$TARGET.exe"
+          else
+            # bsdtar on macOS adds a ._name entry for a file with extended attributes,
+            # which an installer refuses.
+            export COPYFILE_DISABLE=1
+            flags=()
+            if [ "$RUNNER_OS" = macOS ]; then flags=(--no-mac-metadata); fi
+            tar ${flags[@]+"${flags[@]}"} -czf "dist/$BIN-$VERSION-$TARGET.tar.gz" -C "$BIN_DIR" "$BIN"
+            [ "$(tar -tzf "dist/$BIN-$VERSION-$TARGET.tar.gz")" = "$BIN" ] \
+              || { echo "::error::The archive does not hold $BIN alone." >&2; exit 1; }
+          fi
+
+      - name: Attest the release files
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ inputs.working-directory }}/dist/*
+
+      - name: Upload the release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ inputs.package }}-${{ matrix.target }}
+          path: ${{ inputs.working-directory }}/dist/*
+          if-no-files-found: error
+          retention-days: 90

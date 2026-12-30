@@ -1,0 +1,40 @@
+# Temporary: measures queue and build times on runners we do not use yet. Never merged.
+name: spike-runner-targets
+
+on:
+  push:
+    branches: [spike/runner-targets]
+
+permissions: {}
+
+jobs:
+  build:
+    name: ${{ matrix.repo }} (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { repo: playbook, target: x86_64-apple-darwin, os: macos-15-intel, packages: "-p playbook -p pbdoc", bin: playbook }
+          - { repo: playbook, target: aarch64-pc-windows-msvc, os: windows-11-arm, packages: "-p playbook", bin: playbook }
+          - { repo: aetop, target: x86_64-apple-darwin, os: macos-15-intel, packages: "-p aetop", bin: aetop }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AmplifiedEngineer/${{ matrix.repo }}
+          persist-credentials: false
+
+      - name: Build and smoke run
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          PACKAGES: ${{ matrix.packages }}
+          BIN: ${{ matrix.bin }}
+        run: |
+          rustup target add "$TARGET"
+          # shellcheck disable=SC2086 # PACKAGES holds several cargo flags
+          cargo build --release --locked $PACKAGES --target "$TARGET"
+          "target/$TARGET/release/$BIN" --version

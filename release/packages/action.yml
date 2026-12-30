@@ -1,0 +1,37 @@
+name: Open a package pull request
+description: Open a pull request with the files changed in a checkout of a package repo and turn on auto-merge, without waiting for the merge. Does nothing when nothing changed or a pull request from the branch is still open. Check out the repo and write the files first.
+
+inputs:
+  repo:
+    description: The package repo, as owner/name.
+    required: true
+  dir:
+    description: Path to the checkout of that repo, holding the new files.
+    required: true
+  branch:
+    description: The branch the pull request comes from.
+    required: true
+  title:
+    description: Title of the pull request and headline of its commit.
+    required: true
+  body:
+    description: Body of the pull request.
+    required: true
+  token:
+    description: App token that can write contents and pull requests on the repo.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Open the pull request and turn on auto-merge
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPO: ${{ inputs.repo }}
+        DIR: ${{ inputs.dir }}
+        BRANCH: ${{ inputs.branch }}
+        TITLE: ${{ inputs.title }}
+        BODY: ${{ inputs.body }}
+        PACKAGES: ${{ github.action_path }}/packages.sh
+      run: bash "$PACKAGES"

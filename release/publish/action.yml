@@ -1,0 +1,38 @@
+name: Publish release
+description: Put the files of a directory on a draft release (mode draft), then publish it (mode publish). Attest the files between the two. The job needs contents write.
+
+inputs:
+  mode:
+    description: draft or publish.
+    required: true
+  tag:
+    description: The release tag.
+    default: ${{ github.ref_name }}
+  dir:
+    description: Directory with the release files. Draft mode adds SHA256SUMS to it.
+    default: dist
+  title:
+    description: Release title, the tag when empty.
+    default: ""
+  notes-file:
+    description: File with the release notes. Notes are generated when empty.
+    default: ""
+  token:
+    description: Token that can write releases.
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Draft or publish the release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        MODE: ${{ inputs.mode }}
+        TAG: ${{ inputs.tag }}
+        DIR: ${{ inputs.dir }}
+        TITLE: ${{ inputs.title }}
+        NOTES_FILE: ${{ inputs.notes-file }}
+        PUBLISH: ${{ github.action_path }}/publish.sh
+      run: bash "$PUBLISH"

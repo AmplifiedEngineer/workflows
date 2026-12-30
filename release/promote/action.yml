@@ -1,0 +1,43 @@
+name: Promote CI build
+description: Download the files CI built for the tagged commit and verify their attestations. Run it on a vX.Y.Z tag push, no checkout needed. The job needs actions, contents and attestations read.
+
+inputs:
+  targets:
+    description: JSON list of Rust target triples to release.
+    required: true
+  package:
+    description: Package name in the artifact names, release-<package>-<target>.
+    required: true
+  bin:
+    description: Binary name, used to check the version of the x86_64-unknown-linux-musl asset.
+    required: true
+  workflow:
+    description: Workflow file that built the artifacts.
+    default: ci.yml
+  dir:
+    description: Directory for the files. It must be empty or absent.
+    default: dist
+  token:
+    description: Token that can read runs, artifacts, releases and attestations.
+    default: ${{ github.token }}
+
+outputs:
+  version:
+    description: The version of the tag, without the v.
+    value: ${{ steps.promote.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Download and verify the CI build
+      id: promote
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TARGETS: ${{ inputs.targets }}
+        PACKAGE: ${{ inputs.package }}
+        BIN: ${{ inputs.bin }}
+        WORKFLOW: ${{ inputs.workflow }}
+        DIR: ${{ inputs.dir }}
+        PROMOTE: ${{ github.action_path }}/promote.sh
+      run: bash "$PROMOTE"

@@ -4,7 +4,8 @@
 # required checks than the files. Bypass actors are not compared: only a repo admin can read them.
 # It also reads the workflow files of each repo and reports a pin of the shared repo that is not the
 # major tag or a full SHA, a local copy of a shared workflow or action, and a pr-gate that needs a
-# macOS or Windows job.
+# macOS or Windows job. Every repo must call fast-checks.yml (or keep a local betterleaks workflow),
+# which runs betterleaks and zizmor, and a repo with a Cargo.toml must also call osv-scan.yml.
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
@@ -17,6 +18,9 @@ shared_repo=workflows
 major_tag=v1
 sha_pattern='^[0-9a-f]{40}$'
 workflow_dir=.github/workflows
+fast_checks_file="fast-checks.yml"
+osv_scan_file="osv-scan.yml"
+local_leaks_file="betterleaks.yml"
 # The gate name is the check that main.json requires.
 pr_gate="$(jq -r '.rules[] | select(.type == "required_status_checks")
   | .parameters.required_status_checks[0].context' "$dir/main.json")"
@@ -52,6 +56,13 @@ while read -r name; do
   fi
 done < <(list_path "$shared_repo" "$workflow_dir" file)
 shared_actions="$(list_path "$shared_repo" ci dir; list_path "$shared_repo" release dir)"
+
+# Succeed when the body has a job that calls a reusable workflow of the given file name. The call
+# may be shared (owner/repo/path@ref) or local (./path). A comment or a name is not a call.
+calls_workflow() {
+  local name=$1 body=$2
+  grep -qE "^[[:space:]-]*uses:[[:space:]]*[\"']?[^[:space:]\"'#]*/${name//./\\.}([@\"'[:space:]]|$)" <<<"$body"
+}
 
 # Report what one workflow file of a repo gets wrong.
 check_workflow() {
@@ -123,8 +134,22 @@ while read -r repo; do
           | "\($at) has another value for \(.key)")'
   done
 
+  scans=false
+  osv=false
   while read -r file; do
     [ -n "$file" ] || continue
-    check_workflow "$repo" "$file" "$(read_path "$repo" "$workflow_dir/$file")"
+    body="$(read_path "$repo" "$workflow_dir/$file")"
+    check_workflow "$repo" "$file" "$body"
+    if calls_workflow "$fast_checks_file" "$body" || calls_workflow "$local_leaks_file" "$body"; then
+      scans=true
+    fi
+    if calls_workflow "$osv_scan_file" "$body"; then
+      osv=true
+    fi
   done < <(list_path "$repo" "$workflow_dir" file | grep -E '\.ya?ml$' || true)
+
+  $scans || echo "$repo: no workflow calls $fast_checks_file, so betterleaks and zizmor do not run"
+  if [ -n "$(read_path "$repo" Cargo.toml)" ] && ! $osv; then
+    echo "$repo: has a Cargo.toml but no workflow calls $osv_scan_file"
+  fi
 done <<<"$repos"

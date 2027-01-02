@@ -133,7 +133,9 @@ The weekly drift check reads every public repo. Besides the rulesets it reports:
 
 - a pin of `AmplifiedEngineer/workflows` that is not `@v1` or a full SHA,
 - a workflow file that uses a local copy of a workflow or action that now lives in `workflows`,
-- a `pr-gate` that needs a macOS or Windows job.
+- a `pr-gate` that needs a macOS or Windows job,
+- a repo where no workflow calls `fast-checks.yml` (or a local `betterleaks.yml`), so betterleaks and zizmor do not run,
+- a repo with a `Cargo.toml` where no workflow calls `osv-scan.yml`.
 
 ## What can go wrong
 

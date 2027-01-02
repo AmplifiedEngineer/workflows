@@ -20,7 +20,7 @@ Rulesets in `rulesets/`, the same for every repo:
 - `main.json` protects the default branch and requires `pr-gate`.
 - `release.json` protects `v*` tags and requires `release-gate`. GitHub refuses the tag until that check passed on the commit. Nobody can bypass it.
 
-Apply one with `rulesets/apply.sh <owner/repo> rulesets/<file>.json`. The script creates the ruleset or updates it by name. It keeps the repo's own bypass actors, unless the file sets `bypass_actors`. A rule only one repo needs goes in a second ruleset in that repo. Organization rulesets need a paid plan, so each repo gets its own copy. `rulesets/drift.sh <owner>` compares every public repo with these files. The `ruleset-drift` workflow runs it each week and keeps one open issue while something differs.
+Apply one with `rulesets/apply.sh <owner/repo> rulesets/<file>.json`. The script creates the ruleset or updates it by name. It keeps the repo's own bypass actors, unless the file sets `bypass_actors`. A rule only one repo needs goes in a second ruleset in that repo. Organization rulesets need a paid plan, so each repo gets its own copy. `rulesets/drift.sh <owner>` compares every public repo with these files. It also reports a pin of this repo that is not `@v1` or a full SHA, a workflow that uses a local copy of a shared workflow or action, and a `pr-gate` that needs a macOS or Windows job. The `ruleset-drift` workflow runs it each week and keeps one open issue while something differs.
 
 A composite action, `ci/gate`, that fails unless every job it needs succeeded. Add two gate jobs at the end of `ci.yml`:
 
@@ -67,9 +67,16 @@ Shared jobs are reusable workflows. A caller lists each one in its `pr-gate` and
 
 From `v1.0.0` on, the repos of this organisation call these at `@v1`. Callers outside it pin a commit SHA, as the examples below do. After a `1.x.y` release, `release.yml` moves `v1` to it with `ci/move-major`. To go back after a bad release, run the `release` workflow by hand with the older tag, then revert the bad change before the next merge, or that release moves `v1` forward onto it again. If a later run cancels the queued rollback, start it again.
 
-`ci/candidate` says whether the crate version has no published release. A caller passes its output to `rust-test.yml` and builds only when it is `true`.
+`ci/candidate` says whether the crate version has no published release. A caller passes its output to `rust-test.yml`, which then runs every OS and CPU, and to `rust-build.yml`, which builds only when it is `true` on a push to main.
 
-A repo released by a hand pushed tag does not build twice. `release/promote` downloads the files `ci` built for the tagged commit and checks their attestations. `release/publish` puts them on a draft release and then publishes it. `release/packages` opens one pull request in a package repo with auto-merge and does not wait for it.
+A repo released by a hand pushed tag does not build twice. The build of the candidate commit on main is the one that ships:
+
+1. The tag ruleset refuses the tag until `release-gate` passed on the commit.
+2. `release/promote` finds the `ci` run of the tagged commit whose `release-gate` passed, downloads the build of every target and verifies each attestation. A target that is missing, a wrong signer or an expired artifact fails the job.
+3. `release/publish` in `draft` mode puts the files and `SHA256SUMS` on a draft release. The caller attests the files, and `release/publish` in `publish` mode publishes the draft. It never touches a release that is already published.
+4. `release/packages` opens one pull request in a package repo (tap, Nix or marketplace) with auto-merge and does not wait for it.
+
+The steps are in [docs/ci-standard.md](docs/ci-standard.md).
 
 A composite action, `ci/changes`, that says whether a pull request needs a build. A caller runs it in a `changes` job and gates its build and test jobs on `needs.changes.outputs.run == 'true'`. It reports false for a docs-only pull request. It also reports false when the only other change is the version of your own crates in `Cargo.toml` and `Cargo.lock`, as in a release pull request. A skipped job still satisfies a required check, so these pull requests skip the build and merge. A path filter on the workflow itself leaves the required check pending, so do not use one for a required check. Other events always report true, and so does any failed check.
 
@@ -172,7 +179,7 @@ Two reusable workflows that call the release action. Pick one type for your repo
 
 Both workflows run on GitHub-hosted runners, or on a self-hosted runner version 2.336.0 or newer. They refer to the action with the `$/` self-repository reference, so the action always matches the workflow commit you pin.
 
-Pin the workflow to a full commit SHA, never to a branch or a tag. Put the release version in a trailing comment so Dependabot can update both. Replace `<sha>` and `vX.Y.Z` below with a real commit and its release.
+Repos of this organisation call the shared workflows and actions at `@v1`. Any other caller pins the workflow to a full commit SHA, never to a branch or another tag. Put the release version in a trailing comment so Dependabot can update both. Replace `<sha>` and `vX.Y.Z` below with a real commit and its release.
 
 ## Version rules
 

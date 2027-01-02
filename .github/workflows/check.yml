@@ -51,6 +51,7 @@ jobs:
       - name: Test the shell scripts
         run: |
           for t in ci/*/*.test.sh release/*/*.test.sh; do bash "$t"; done
+          for t in rulesets/*.test.sh; do bash "$t"; done
           shellcheck ci/*/*.sh release/*/*.sh rulesets/*.sh
 
       - name: Run actionlint
